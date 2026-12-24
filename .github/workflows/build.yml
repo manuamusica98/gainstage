@@ -1,0 +1,72 @@
+name: build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macOS
+          - os: windows-latest
+            name: Windows
+          - os: ubuntu-latest
+            name: Linux
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux-Pakete
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev libcurl4-openssl-dev
+
+      - name: DSP-Test (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          c++ -std=c++17 -O1 -o dsp_test tests/test_dsp.cpp
+          ./dsp_test
+
+      - name: DSP-Test (MSVC)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /std:c++17 /EHsc /Fe:dsp_test.exe tests\test_dsp.cpp
+          dsp_test.exe
+
+      - name: Konfigurieren
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Bauen
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Artefakte einsammeln
+        shell: bash
+        run: |
+          mkdir -p stage
+          find build -name "GainStage.vst3" -maxdepth 6 -prune -exec cp -R {} stage/ \;
+          find build -name "GainStage.component" -maxdepth 6 -prune -exec cp -R {} stage/ \;
+          ls -la stage
+
+      - name: Zip
+        shell: bash
+        run: |
+          cd stage
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a ../GainStage-${{ matrix.name }}.zip . 
+          else
+            zip -r -y ../GainStage-${{ matrix.name }}.zip .
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GainStage-${{ matrix.name }}
+          path: GainStage-${{ matrix.name }}.zip
+          if-no-files-found: error
