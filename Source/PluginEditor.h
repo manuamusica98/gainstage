@@ -13,20 +13,26 @@ public:
 
 private:
     void timerCallback() override;
+    void updateInstanceList();
     void drawMeter (juce::Graphics&, juce::Rectangle<int>, const juce::String& label,
                     float rms, float peak, float maxPeak);
 
     GainStageProcessor& proc;
     juce::Slider inSlider, targetSlider, outSlider;
     juce::Label inLabel, targetLabel, outLabel;
-    juce::TextButton learnButton { "Lernen" };
+    juce::TextButton learnButton { "Lernen" }, reportButton { "Session-Bericht" }, resetButton { "Messung neu" };
     juce::ToggleButton bypassButton { "Bypass" };
+    juce::TextEditor nameEditor, listBox;
+    juce::ComboBox typeBox;
     using SA = juce::AudioProcessorValueTreeState::SliderAttachment;
     using BA = juce::AudioProcessorValueTreeState::ButtonAttachment;
+    using CA = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     std::unique_ptr<SA> inAtt, targetAtt, outAtt;
     std::unique_ptr<BA> bypassAtt;
-    juce::Rectangle<int> inMeterArea, outMeterArea;
-    juce::String statusText;
+    std::unique_ptr<CA> typeAtt;
+    juce::Rectangle<int> inMeterArea, outMeterArea, statusArea;
+    juce::String statusText, reportText, listHeader;
+    int listTick = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GainStageEditor)
 };

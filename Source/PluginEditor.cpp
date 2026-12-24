@@ -26,10 +26,10 @@ float dbToFrac (float db) { return juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0
 
 GainStageEditor::GainStageEditor (GainStageProcessor& p) : AudioProcessorEditor (&p), proc (p)
 {
-    setSize (520, 320);
-    setupKnob (inSlider, inLabel, "Input Trim", *this);
-    setupKnob (targetSlider, targetLabel, "Target (RMS)", *this);
-    setupKnob (outSlider, outLabel, "Output Trim", *this);
+    setSize (560, 500);
+    setupKnob (inSlider, inLabel, "Eingangs-Trim", *this);
+    setupKnob (targetSlider, targetLabel, "Ziel (RMS)", *this);
+    setupKnob (outSlider, outLabel, "Ausgangs-Trim", *this);
     inAtt = std::make_unique<SA> (proc.apvts, "inputTrim", inSlider);
     targetAtt = std::make_unique<SA> (proc.apvts, "target", targetSlider);
     outAtt = std::make_unique<SA> (proc.apvts, "outputTrim", outSlider);
@@ -46,6 +46,32 @@ GainStageEditor::GainStageEditor (GainStageProcessor& p) : AudioProcessorEditor 
     addAndMakeVisible (bypassButton);
     bypassAtt = std::make_unique<BA> (proc.apvts, "bypass", bypassButton);
 
+    for (auto* b : { &reportButton, &resetButton })
+    {
+        b->setColour (juce::TextButton::buttonColourId, panel);
+        b->setColour (juce::TextButton::textColourOffId, gold);
+        addAndMakeVisible (*b);
+    }
+    reportButton.onClick = [this] { reportText = proc.createSessionReport(); };
+    resetButton.onClick = [this] { proc.requestAnalysisReset(); proc.resetInHold = true; proc.resetOutHold = true; };
+
+    nameEditor.setText (proc.getTrackName(), juce::dontSendNotification);
+    nameEditor.setTextToShowWhenEmpty ("Spurname", juce::Colours::grey);
+    nameEditor.onTextChange = [this] { proc.setTrackName (nameEditor.getText()); };
+    addAndMakeVisible (nameEditor);
+    for (int i = 0; i < (int) gs::trackTypes().size(); ++i) typeBox.addItem (juce::String::fromUTF8 (gs::trackTypes()[(size_t) i].c_str()), i + 1);
+    addAndMakeVisible (typeBox);
+    typeAtt = std::make_unique<CA> (proc.apvts, "trackType", typeBox);
+
+    listBox.setMultiLine (true, false);
+    listBox.setReadOnly (true);
+    listBox.setCaretVisible (false);
+    listBox.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::plain)));
+    listBox.setColour (juce::TextEditor::backgroundColourId, panel);
+    listBox.setColour (juce::TextEditor::textColourId, textCol);
+    listBox.setColour (juce::TextEditor::outlineColourId, juce::Colour (0xff3a3a46));
+    addAndMakeVisible (listBox);
+
     startTimerHz (30);
 }
 
@@ -54,22 +80,34 @@ GainStageEditor::~GainStageEditor() { stopTimer(); }
 void GainStageEditor::resized()
 {
     auto r = getLocalBounds().reduced (12);
-    r.removeFromTop (34);
-    auto bottom = r.removeFromBottom (36);
-    learnButton.setBounds (bottom.removeFromLeft (100));
-    bottom.removeFromLeft (10);
-    bypassButton.setBounds (bottom.removeFromRight (90));
-    auto meters = r.removeFromRight (90);
-    inMeterArea = meters.removeFromLeft (42);
-    outMeterArea = meters.removeFromRight (42);
-    r.removeFromRight (8);
+    r.removeFromTop (30);
+    auto row = r.removeFromTop (28);
+    nameEditor.setBounds (row.removeFromLeft (220));
+    row.removeFromLeft (8);
+    typeBox.setBounds (row.removeFromLeft (190));
+    r.removeFromTop (8);
+    listBox.setBounds (r.removeFromBottom (110));
+    r.removeFromBottom (6);
+    statusArea = r.removeFromBottom (40);
+    auto buttons = r.removeFromBottom (32);
+    r.removeFromBottom (4);
+    learnButton.setBounds (buttons.removeFromLeft (90));
+    buttons.removeFromLeft (6);
+    resetButton.setBounds (buttons.removeFromLeft (110));
+    buttons.removeFromLeft (6);
+    reportButton.setBounds (buttons.removeFromLeft (140));
+    bypassButton.setBounds (buttons.removeFromRight (90));
+    auto meters = r.removeFromRight (100);
+    inMeterArea = meters.removeFromLeft (46);
+    outMeterArea = meters.removeFromRight (46);
     const int w = r.getWidth() / 3;
-    for (auto* pair : { std::pair<juce::Slider*, juce::Label*> { &inSlider, &inLabel },
-                        { &targetSlider, &targetLabel }, { &outSlider, &outLabel } })
+    juce::Slider* sl[3] = { &inSlider, &targetSlider, &outSlider };
+    juce::Label* lb[3] = { &inLabel, &targetLabel, &outLabel };
+    for (int i = 0; i < 3; ++i)
     {
         auto col = r.removeFromLeft (w);
-        pair.second->setBounds (col.removeFromTop (20));
-        pair.first->setBounds (col.reduced (4, 8));
+        lb[i]->setBounds (col.removeFromTop (20));
+        sl[i]->setBounds (col.reduced (4, 4));
     }
 }
 
@@ -104,7 +142,7 @@ void GainStageEditor::paint (juce::Graphics& g)
 {
     g.fillAll (bg);
     g.setColour (gold);
-    g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
+    g.setFont (juce::Font (juce::FontOptions (22.0f, juce::Font::bold)));
     g.drawText ("GainStage by MANUA", 16, 8, 380, 28, juce::Justification::centredLeft);
     g.setColour (gold.withAlpha (0.5f));
     g.drawHorizontalLine (38, 12.0f, (float) getWidth() - 12.0f);
@@ -113,8 +151,8 @@ void GainStageEditor::paint (juce::Graphics& g)
     drawMeter (g, outMeterArea, "OUT", proc.outRmsDb, proc.outPeakDb, proc.outMaxPeakDb);
 
     g.setColour (textCol);
-    g.setFont (juce::FontOptions (14.0f));
-    g.drawText (statusText, 124, getHeight() - 48, getWidth() - 124 - 110, 36, juce::Justification::centredLeft);
+    g.setFont (juce::Font (juce::FontOptions (14.0f)));
+    g.drawFittedText (statusText + "\n" + reportText, statusArea, juce::Justification::topLeft, 3);
 }
 
 void GainStageEditor::mouseDown (const juce::MouseEvent& e)
@@ -139,5 +177,28 @@ void GainStageEditor::timerCallback()
         statusText = "Kein Ergebnis: zu leise / kein Signal";
     else
         statusText = "Spur abspielen, 'Lernen' druecken";
+    if (++listTick >= 15) { listTick = 0; updateInstanceList(); } // 2 Hz
     repaint();
+}
+
+void GainStageEditor::updateInstanceList()
+{
+    const auto inst = proc.getSessionInstances();
+    int others = 0;
+    juce::String s;
+    for (auto& i : inst)
+    {
+        if (i.id != proc.getInstanceId()) ++others;
+        s << juce::String (i.name.empty() ? "(ohne Name)" : i.name).paddedRight (' ', 18).substring (0, 18) << " "
+          << juce::String (i.type).paddedRight (' ', 18).substring (0, 18) << " "
+          << (i.snap.valid ? juce::String (i.snap.lufsI, 1) + " LUFS" : juce::String ("keine Messung"))
+          << (i.active ? "" : "  [inaktiv]") << (i.id == proc.getInstanceId() ? "  <- diese" : "") << "\n";
+    }
+    juce::String head = "Gefundene Instanzen im Prozess: " + juce::String ((int) inst.size()) + "\n";
+    if (proc.isMasterMode() && others == 0)
+        head += "Nur Master gefunden: Bericht enthaelt nur die Summe. Fuer Spuren-Analyse GainStage auf jede Spur oder Gruppe als ersten Insert setzen.\n";
+    else if (proc.isMasterMode())
+        head += "Master-Sammler aktiv. (Instanzen in anderen Prozessen sind nicht erreichbar.)\n";
+    const auto text = head + s;
+    if (listBox.getText() != text) listBox.setText (text, false);
 }

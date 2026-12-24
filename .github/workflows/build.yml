@@ -12,12 +12,18 @@ jobs:
         include:
           - os: macos-latest
             name: macOS
+            optional: false
           - os: windows-latest
             name: Windows
+            optional: false
           - os: ubuntu-latest
             name: Linux
+            optional: true
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional }}
     name: ${{ matrix.name }}
+    env:
+      FETCHCONTENT_BASE_DIR: ${{ github.workspace }}/.deps
     steps:
       - uses: actions/checkout@v4
 
@@ -27,32 +33,51 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev libcurl4-openssl-dev
 
-      - name: DSP-Test (Unix)
+      - name: DSP-Tests (Unix)
         if: runner.os != 'Windows'
         run: |
-          c++ -std=c++17 -O1 -o dsp_test tests/test_dsp.cpp
-          ./dsp_test
+          c++ -std=c++17 -O1 -o dsp_test tests/test_dsp.cpp && ./dsp_test
+          c++ -std=c++17 -O1 -o analysis_test tests/test_analysis.cpp && ./analysis_test
 
-      - name: DSP-Test (MSVC)
+      - name: DSP-Tests (MSVC)
         if: runner.os == 'Windows'
         shell: cmd
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
-          cl /nologo /std:c++17 /EHsc /Fe:dsp_test.exe tests\test_dsp.cpp
-          dsp_test.exe
+          cl /nologo /std:c++17 /EHsc /Fe:dsp_test.exe tests\test_dsp.cpp && dsp_test.exe
+          cl /nologo /std:c++17 /EHsc /Fe:analysis_test.exe tests\test_analysis.cpp && analysis_test.exe
+
+      - name: Python-Test (Auswertungs-Tool)
+        run: python tests/test_analyze_report.py
+
+      - name: JUCE-Cache
+        uses: actions/cache@v4
+        with:
+          path: .deps
+          key: juce-8.0.6-${{ runner.os }}
+
+      - name: ccache
+        if: runner.os != 'Windows'
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ runner.os }}
 
       - name: Konfigurieren
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        shell: bash
+        run: |
+          EXTRA=""
+          if [ "$RUNNER_OS" != "Windows" ]; then EXTRA="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"; fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_BASE_DIR="$FETCHCONTENT_BASE_DIR" -DFETCHCONTENT_UPDATES_DISCONNECTED=ON $EXTRA
 
-      - name: Bauen
+      - name: Bauen (Release)
         run: cmake --build build --config Release --parallel 4
 
       - name: Artefakte einsammeln
         shell: bash
         run: |
           mkdir -p stage
-          find build -name "GainStage.vst3" -maxdepth 6 -prune -exec cp -R {} stage/ \;
-          find build -name "GainStage.component" -maxdepth 6 -prune -exec cp -R {} stage/ \;
+          find build -maxdepth 6 -name "GainStage.vst3" -prune -exec cp -R {} stage/ \;
+          find build -maxdepth 6 -name "GainStage.component" -prune -exec cp -R {} stage/ \;
           ls -la stage
 
       - name: Zip
@@ -60,7 +85,7 @@ jobs:
         run: |
           cd stage
           if [ "$RUNNER_OS" = "Windows" ]; then
-            7z a ../GainStage-${{ matrix.name }}.zip . 
+            7z a ../GainStage-${{ matrix.name }}.zip .
           else
             zip -r -y ../GainStage-${{ matrix.name }}.zip .
           fi

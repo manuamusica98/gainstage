@@ -1,0 +1,11 @@
+GAINSTAGE-REPORT v1
+Datum: 2026-12-24 15:00 | Spuren: 5 | Messung: Ausgang der Instanz (nach Trim), Pegel in dBFS/LUFS
+Name | Typ | LUFS-I | RMS | Peak | TP | PLR | Korr | Breite% | DC% | Clips | Stille% | Baender(dBFS)
+Lead Vox | Vocal Lead | -17.5 | -21.0 | -2.5 | -1.8 | 15.7 | +0.98 | 1.0 | 0.00 | 2 | 12.0 | 63:-60.0 125:-38.0 250:-27.0 500:-29.0 1k:-30.0 2k:-31.0 4k:-35.0 8k:-56.0
+Kick | Kick | -12.0 | -14.0 | -3.0 | -2.5 | 9.5 | +1.00 | 0.0 | 0.80 | 0 | 40.0 | 63:-20.0 125:-24.0 250:-34.0 500:-45.0 1k:-50.0 2k:-55.0 4k:-60.0 8k:-70.0
+Beat | Instrumental/Beat | -10.0 | -13.0 | -4.0 | -2.0 | 8.0 | +0.15 | 60.0 | 0.00 | 0 | 0.0 | 63:-25.0 125:-24.0 250:-22.0 500:-28.0 1k:-30.0 2k:-32.0 4k:-35.0 8k:-40.0
+Hats | HiHat/Perc | -30.0 | -32.0 | -14.0 | -13.0 | 17.0 | +0.50 | 20.0 | 0.00 | 0 | 30.0 | 63:-90.0 125:-80.0 250:-70.0 500:-60.0 1k:-50.0 2k:-42.0 4k:-38.0 8k:-36.0
+Master | Master | -8.0 | -10.5 | -0.2 | 0.3 | 8.3 | +0.30 | 40.0 | 0.00 | 5 | 0.0 | 63:-26.0 125:-25.0 250:-23.0 500:-29.0 1k:-31.0 2k:-33.0 4k:-36.0 8k:-41.0
+SUMME: Spuren=5 | Summen-RMS(Schaetzung, unkorreliert)=-9.0 dBFS | Master: LUFS-I=-8.0 TP=0.3 dBTP Headroom=-0.3 dB
+HINWEIS: Instanzen in anderen Prozessen (z. B. isolierte AU) sind nicht erreichbar und fehlen im Bericht.
+ENDE

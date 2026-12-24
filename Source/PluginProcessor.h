@@ -1,8 +1,11 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "GainStageDSP.h"
+#include "Analysis.h"
+#include "Registry.h"
+#include "Report.h"
 
-class GainStageProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
+class GainStageProcessor : public juce::AudioProcessor, private juce::AsyncUpdater, private juce::Timer
 {
 public:
     GainStageProcessor();
@@ -27,6 +30,21 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
+    void updateTrackProperties (const TrackProperties& p) override;
+
+    // Spurname (im State gespeichert) und Typ
+    juce::String getTrackName() const;
+    void setTrackName (const juce::String&);
+    juce::String getTrackTypeName() const;
+    bool isMasterMode() const;
+
+    // Session-Bericht (Message-Thread): Zwischenablage + Dateien; liefert Meldung fuer die GUI
+    juce::String createSessionReport();
+    // Liste fuer die Master-Ansicht
+    std::vector<gs::InstanceInfo> getSessionInstances() const { return gs::Registry::get().all(); }
+    int getInstanceId() const { return instanceId; }
+    void requestAnalysisReset() { analysisReset = true; }
+
     juce::AudioProcessorValueTreeState apvts;
 
     // Messwerte fuer die GUI
@@ -44,6 +62,7 @@ public:
 
 private:
     void handleAsyncUpdate() override;
+    void timerCallback() override;
 
     juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
@@ -51,6 +70,11 @@ private:
     std::atomic<float>* targetParam = nullptr;
     std::atomic<float>* outputTrimParam = nullptr;
     std::atomic<float>* bypassParam = nullptr;
+    gs::Analyzer analyzer;
+    int instanceId = 0;
+    std::atomic<bool> analysisReset { false };
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> wetMix;
+    juce::String hostTrackName;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> inGain, outGain;
     gs::LevelMeter inMeter, outMeter;

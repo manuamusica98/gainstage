@@ -34,7 +34,7 @@ juce_add_plugin(GainStage
 target_sources(GainStage PRIVATE
     Source/PluginProcessor.cpp Source/PluginProcessor.h
     Source/PluginEditor.cpp Source/PluginEditor.h
-    Source/GainStageDSP.h)
+    Source/GainStageDSP.h Source/Analysis.h Source/Registry.h Source/Report.h)
 
 target_compile_definitions(GainStage PUBLIC
     JUCE_WEB_BROWSER=0
@@ -43,5 +43,5 @@ target_compile_definitions(GainStage PUBLIC
 
 target_link_libraries(GainStage PRIVATE
     juce::juce_audio_utils
-    juce::juce_dsp
+    juce::juce_audio_processors juce::juce_gui_basics
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
