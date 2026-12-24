@@ -31,6 +31,7 @@ struct Snapshot
     bool valid = false;
     float seconds = 0.f;          // analysierte Dauer
     float lufsI = kFloorDb, lufsMaxS = kFloorDb, lufsMaxM = kFloorDb;
+    float lufsShortNow = kFloorDb; // aktuelle Short-Term-Lautheit (3 s, fuer Fair A/B)
     float rmsMean = kFloorDb;     // Mittel ueber Bloecke > -60 dBFS
     float samplePeak = kFloorDb, truePeak = kFloorDb;
     float plr = 0.f, crest = 0.f; // PLR = TP - LUFS-I ; Crest = Peak - RMS
@@ -64,6 +65,7 @@ public:
         sbRing.fill (0.0); sbCount = 0; blockPos = 0;
         kAcc = rmsAcc = 0.0; bandAcc.fill (0.0);
         histCount.fill (0); histEnergy.fill (0.0);
+        shortNow = -1.0e9;
         maxM = maxS = -1.0e9; // in dB, -1e9 = ungueltig
         rmsSum = 0.0; rmsBlocks = 0; silentBlocks = 0; totalBlocks = 0;
         bandSum.fill (0.0); bandBlocks = 0;
@@ -167,6 +169,7 @@ public:
         }
         if (maxM > -1.0e8) s.lufsMaxM = (float) maxM;
         if (maxS > -1.0e8) s.lufsMaxS = (float) maxS;
+        if (shortNow > -1.0e8) s.lufsShortNow = (float) shortNow;
 
         if (rmsBlocks > 0) s.rmsMean = powerToDb (rmsSum / rmsBlocks);
         if (totalBlocks > 0) s.silencePct = (float) (100.0 * silentBlocks / totalBlocks);
@@ -224,6 +227,7 @@ private:
             double z = 0.0;
             for (double v : sbRing) z += v;
             maxS = std::max (maxS, zToLufs (z / 30.0));
+            shortNow = zToLufs (z / 30.0);
         }
 
         ++totalBlocks;
@@ -315,7 +319,7 @@ private:
     std::array<double, kNumBands> bandAcc {}, bandSum {};
     std::array<long, kBins> histCount {};
     std::array<double, kBins> histEnergy {};
-    double maxM = -1.0e9, maxS = -1.0e9;
+    double maxM = -1.0e9, maxS = -1.0e9, shortNow = -1.0e9;
     double rmsSum = 0.0; long rmsBlocks = 0, silentBlocks = 0, totalBlocks = 0, bandBlocks = 0;
     double samplePk = 0.0, tpPk = 0.0;
     double dcSum[2] = { 0, 0 };

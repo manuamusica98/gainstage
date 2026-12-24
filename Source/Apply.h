@@ -127,6 +127,7 @@ struct PlanItem
     ApplyLine line;
     ItemStatus status = ItemStatus::NotFound;
     int instanceId = -1;
+    int recIndex = -1;             // Index der Empfehlung (Advisor), sonst -1
     std::string label;             // Name, wie er im Bericht steht
     ParamState oldVals;
     float newTrim = 0.f, newOut = 0.f;

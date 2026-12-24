@@ -38,6 +38,8 @@ jobs:
         run: |
           c++ -std=c++17 -O1 -o dsp_test tests/test_dsp.cpp && ./dsp_test
           c++ -std=c++17 -O1 -o analysis_test tests/test_analysis.cpp && ./analysis_test
+          c++ -std=c++17 -O1 -o apply_test tests/test_apply.cpp && ./apply_test
+          c++ -std=c++17 -O1 -o advisor_test tests/test_advisor.cpp && ./advisor_test
 
       - name: MSVC-Umgebung
         if: runner.os == 'Windows'
@@ -49,9 +51,13 @@ jobs:
         run: |
           cl /nologo /std:c++17 /EHsc /Fe:dsp_test.exe tests\test_dsp.cpp && dsp_test.exe
           cl /nologo /std:c++17 /EHsc /Fe:analysis_test.exe tests\test_analysis.cpp && analysis_test.exe
+          cl /nologo /std:c++17 /EHsc /Fe:apply_test.exe tests\test_apply.cpp && apply_test.exe
+          cl /nologo /std:c++17 /EHsc /Fe:advisor_test.exe tests\test_advisor.cpp && advisor_test.exe
 
-      - name: Python-Test (Auswertungs-Tool)
-        run: python tests/test_analyze_report.py
+      - name: Python-Tests (Auswertungs-Tool, Paritaet C++/Python)
+        run: |
+          python tests/test_analyze_report.py
+          python tests/test_parity.py
 
       - name: JUCE-Cache
         uses: actions/cache@v4

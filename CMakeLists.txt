@@ -33,7 +33,7 @@ juce_add_plugin(GainStage
 
 target_sources(GainStage PRIVATE
     Source/PluginProcessor.cpp Source/PluginProcessor.h
-    Source/PluginEditor.cpp Source/PluginEditor.h
+    Source/PluginEditor.cpp Source/PluginEditor.h Source/CoachPanel.cpp Source/CoachPanel.h Source/Advisor.h Source/Apply.h
     Source/GainStageDSP.h Source/Analysis.h Source/Registry.h Source/Report.h)
 
 target_compile_definitions(GainStage PUBLIC

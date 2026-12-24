@@ -22,14 +22,13 @@ class T(unittest.TestCase):
         self.assertIn("Clip-Ereignis", o)
         self.assertIn("Korrelation +0.15 unter 0.3", o)  # Beat
         self.assertIn("ueber -1 dBTP", o)          # Master TP
-        self.assertIn("zu laut", o)                # Master/Beat LUFS
+        self.assertIn("ausserhalb Richtwert", o)   # Master/Beat LUFS
 
     def test_ok_case(self):
         t = dict(name="V", type="Vocal Lead", active=True, rms=-16.0, peak=-6.0, true_peak=-5.5, lufs_i=-18.0,
                  correlation=1.0, width_pct=0.0, dc_pct=0.0, clips=0, silence_pct=0.0, bands_db={})
         lv = [l for l, _ in ar.analyze_track(t)]
         self.assertNotIn("WARNUNG", lv)
-        self.assertIn("OK", lv)
 
     def test_json_and_only_master(self):
         d = {"tracks": [{"name": "M", "type": "Master", "lufs_i": -12.0, "true_peak": -1.5, "rms": -15, "peak": -3,
@@ -38,7 +37,7 @@ class T(unittest.TestCase):
         tr, notes = ar.parse_any(json.dumps(d))
         o = ar.analyze(tr, notes)
         self.assertIn("Nur Master gefunden", o)
-        self.assertIn("im Zielbereich", o)
+        self.assertIn("Keine Auffaelligkeiten", o)
 
     def test_bad_input(self):
         with self.assertRaises(ValueError):

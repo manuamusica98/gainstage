@@ -19,6 +19,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout GainStageProcessor::createLa
     StringArray types;
     for (auto& t : gs::trackTypes()) types.add (t);
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "trackType", 1 }, "Spurtyp", types, 0));
+    StringArray genres;
+    for (int g = 0; g < gs::kNumGenres; ++g) genres.add (gs::profile ((gs::Genre) g).name);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "genre", 1 }, "Genre-Profil", genres, 0));
     return { p.begin(), p.end() };
 }
 
@@ -33,6 +36,27 @@ GainStageProcessor::GainStageProcessor()
     outputTrimParam = apvts.getRawParameterValue ("outputTrim");
     bypassParam = apvts.getRawParameterValue ("bypass");
     instanceId = gs::Registry::get().add();
+    {
+        gs::Controls ctl;
+        ctl.get = [this] { return gs::ParamState { inputTrimParam->load(), outputTrimParam->load() }; };
+        ctl.set = [this] (std::optional<float> trim, std::optional<float> out)
+        {
+            // nur im Message-Thread; Host bekommt saubere Automations-Gesten
+            auto setP = [this] (const char* id, float db)
+            {
+                if (auto* prm = apvts.getParameter (id))
+                {
+                    prm->beginChangeGesture();
+                    prm->setValueNotifyingHost (prm->convertTo0to1 (juce::jlimit (-24.0f, 24.0f, db)));
+                    prm->endChangeGesture();
+                }
+            };
+            if (trim) setP ("inputTrim", *trim);
+            if (out) setP ("outputTrim", *out);
+        };
+        ctl.resetAnalysis = [this] { analysisReset = true; };
+        gs::Registry::get().setControls (instanceId, ctl);
+    }
     timerCallback();
     startTimer (500);
 }
@@ -42,6 +66,50 @@ GainStageProcessor::~GainStageProcessor()
     stopTimer();
     cancelPendingUpdate();
     gs::Registry::get().remove (instanceId);
+}
+
+gs::Genre GainStageProcessor::getGenre() const
+{
+    return (gs::Genre) juce::jlimit (0, gs::kNumGenres - 1, (int) apvts.getRawParameterValue ("genre")->load());
+}
+
+void GainStageProcessor::beginAB (std::vector<ABEntry> e)
+{
+    abEntries = std::move (e);
+    abAfter = true;
+    abLufs[0] = abLufs[1] = 1.0e9;
+    abCompDb = 0.0f;
+    abSince = std::chrono::steady_clock::now();
+}
+void GainStageProcessor::clearAB() { abEntries.clear(); abCompDb = 0.0f; abAfter = true; }
+
+void GainStageProcessor::toggleAB()
+{
+    if (abEntries.empty()) return;
+    const auto now = std::chrono::steady_clock::now();
+    const double secs = std::chrono::duration<double> (now - abSince).count();
+    gs::Snapshot s;
+    if (secs >= 4.0 && getOwnSnapshot (s) && s.lufsShortNow > gs::kFloorDb + 1.f)
+        abLufs[abAfter ? 1 : 0] = (double) s.lufsShortNow - (abAfter ? (double) abCompDb.load() : 0.0);
+    abAfter = ! abAfter;
+    for (auto& e : abEntries)
+    {
+        const auto& st = abAfter ? e.after : e.before;
+        gs::Registry::get().setParams (e.id, st.trimDb, st.outDb);
+    }
+    const bool both = abLufs[0] < 1.0e8 && abLufs[1] < 1.0e8;
+    abCompDb = (abAfter && both) ? (float) juce::jlimit (-24.0, 24.0, abLufs[0] - abLufs[1]) : 0.0f;
+    abSince = now;
+}
+
+juce::String GainStageProcessor::abStatus (bool en) const
+{
+    if (abEntries.empty()) return {};
+    const bool both = abLufs[0] < 1.0e8 && abLufs[1] < 1.0e8;
+    juce::String st = abAfter ? (en ? "AFTER" : "NACHHER") : (en ? "BEFORE" : "VORHER");
+    if (both)
+        return st + (en ? " | loudness matched: compensation " : " | Lautheit angeglichen: Ausgleich ") + juce::String (abCompDb.load(), 1) + " dB";
+    return st + (en ? " | play at least 4 s in each state to match loudness" : " | spiele je Zustand mind. 4 s fuer den Lautheitsausgleich");
 }
 
 juce::String GainStageProcessor::getTrackName() const
@@ -102,6 +170,8 @@ void GainStageProcessor::prepareToPlay (double sr, int)
     inMeter.prepare (sr);
     outMeter.prepare (sr);
     learner.prepare (sr);
+    abGain.reset (sr, 0.05);
+    abGain.setCurrentAndTargetValue (gs::fromDb (abCompDb.load()));
     wetMix.reset (sr, 0.02);
     wetMix.setCurrentAndTargetValue (bypassParam->load() > 0.5f ? 0.0f : 1.0f);
     analyzer.prepare (sr);
@@ -149,11 +219,12 @@ void GainStageProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     // Gains laufen immer mit; Bypass ueber kurzen Crossfade (20 ms) zwischen trocken und bearbeitet
     inGain.setTargetValue (gs::fromDb (inputTrimParam->load()));
     outGain.setTargetValue (gs::fromDb (outputTrimParam->load()));
+    abGain.setTargetValue (gs::fromDb (abCompDb.load()));
     wetMix.setTargetValue (bypassParam->load() > 0.5f ? 0.0f : 1.0f);
     float* wp[2] = { buffer.getWritePointer (0), nch > 1 ? buffer.getWritePointer (1) : nullptr };
     for (int i = 0; i < n; ++i)
     {
-        const float g = inGain.getNextValue() * outGain.getNextValue();
+        const float g = inGain.getNextValue() * outGain.getNextValue() * abGain.getNextValue();
         const float m = wetMix.getNextValue();
         const float k = 1.0f + m * (g - 1.0f); // = dry + m * (wet - dry)
         wp[0][i] *= k;

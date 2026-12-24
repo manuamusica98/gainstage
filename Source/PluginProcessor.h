@@ -4,6 +4,8 @@
 #include "Analysis.h"
 #include "Registry.h"
 #include "Report.h"
+#include "Advisor.h"
+#include <chrono>
 
 class GainStageProcessor : public juce::AudioProcessor, private juce::AsyncUpdater, private juce::Timer
 {
@@ -45,6 +47,24 @@ public:
     int getInstanceId() const { return instanceId; }
     void requestAnalysisReset() { analysisReset = true; }
 
+    // Mix-Coach
+    gs::Genre getGenre() const;
+    bool isEnglish() const { return apvts.state.getProperty ("lang", "de").toString() == "en"; }
+    void setEnglish (bool en) { apvts.state.setProperty ("lang", en ? "en" : "de", nullptr); }
+    float getUiScale() const { return (float) (double) apvts.state.getProperty ("uiScale", 1.0); }
+    void setUiScale (float s) { apvts.state.setProperty ("uiScale", (double) s, nullptr); }
+    bool getOwnSnapshot (gs::Snapshot& s) const { return gs::Registry::get().snapshotOf (instanceId, s); }
+
+    // Fair A/B: Vorher/Nachher umschalten, Lautheit wird ausgeglichen (Message-Thread)
+    struct ABEntry { int id; gs::ParamState before, after; };
+    void beginAB (std::vector<ABEntry> e);
+    void clearAB();
+    bool abActive() const { return ! abEntries.empty(); }
+    void toggleAB();
+    bool abShowingAfter() const { return abAfter; }
+    juce::String abStatus (bool english) const;
+    std::atomic<float> abCompDb { 0.0f };
+
     juce::AudioProcessorValueTreeState apvts;
 
     // Messwerte fuer die GUI
@@ -75,6 +95,11 @@ private:
     std::atomic<bool> analysisReset { false };
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> wetMix;
     juce::String hostTrackName;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> abGain;
+    std::vector<ABEntry> abEntries;
+    bool abAfter = true;
+    double abLufs[2] = { 1.0e9, 1.0e9 }; // [0] vorher, [1] nachher (ohne Ausgleich gemessen); 1e9 = unbekannt
+    std::chrono::steady_clock::time_point abSince;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> inGain, outGain;
     gs::LevelMeter inMeter, outMeter;

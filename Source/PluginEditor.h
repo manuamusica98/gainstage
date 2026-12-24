@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
+#include "CoachPanel.h"
 
 class GainStageEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -23,7 +24,10 @@ private:
     juce::TextButton learnButton { "Lernen" }, reportButton { "Session-Bericht" }, resetButton { "Messung neu" };
     juce::ToggleButton bypassButton { "Bypass" };
     juce::TextEditor nameEditor, listBox;
-    juce::ComboBox typeBox;
+    juce::ComboBox typeBox, scaleBox;
+    juce::TextButton coachButton { "Coach" };
+    std::unique_ptr<CoachPanel> coach;
+    juce::TooltipWindow tooltipWindow { this, 600 };
     using SA = juce::AudioProcessorValueTreeState::SliderAttachment;
     using BA = juce::AudioProcessorValueTreeState::ButtonAttachment;
     using CA = juce::AudioProcessorValueTreeState::ComboBoxAttachment;

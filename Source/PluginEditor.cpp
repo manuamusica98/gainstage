@@ -72,6 +72,40 @@ GainStageEditor::GainStageEditor (GainStageProcessor& p) : AudioProcessorEditor 
     listBox.setColour (juce::TextEditor::outlineColourId, juce::Colour (0xff3a3a46));
     addAndMakeVisible (listBox);
 
+    // Coach (nur im Master-Modus sichtbar)
+    coachButton.setColour (juce::TextButton::buttonColourId, gold);
+    coachButton.setColour (juce::TextButton::buttonOnColourId, gold.brighter (0.3f));
+    coachButton.setColour (juce::TextButton::textColourOffId, juce::Colours::black);
+    coachButton.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+    coachButton.setClickingTogglesState (true);
+    coach = std::make_unique<CoachPanel> (proc);
+    addChildComponent (*coach);
+    addAndMakeVisible (coachButton);
+    coachButton.onClick = [this] { coach->setVisible (coachButton.getToggleState()); resized(); };
+
+    scaleBox.addItem ("100 %", 1); scaleBox.addItem ("125 %", 2); scaleBox.addItem ("150 %", 3);
+    const float sc = proc.getUiScale();
+    scaleBox.setSelectedId (sc > 1.4f ? 3 : sc > 1.1f ? 2 : 1, juce::dontSendNotification);
+    scaleBox.onChange = [this]
+    {
+        const float s = scaleBox.getSelectedId() == 3 ? 1.5f : scaleBox.getSelectedId() == 2 ? 1.25f : 1.0f;
+        proc.setUiScale (s);
+        setScaleFactor (s);
+    };
+    addAndMakeVisible (scaleBox);
+    setScaleFactor (sc);
+
+    inSlider.setTooltip ("Eingangs-Trim: Pegel vor der Bearbeitung / input trim");
+    targetSlider.setTooltip ("Ziel-Pegel (RMS) fuer den Lernmodus / target level (RMS) for learn mode");
+    outSlider.setTooltip ("Ausgangs-Trim / output trim");
+    learnButton.setTooltip ("Misst den Eingang und setzt den Eingangs-Trim auf den Zielpegel / measures input and sets trim to target");
+    resetButton.setTooltip ("Setzt Messung und Spitzenanzeige zurueck / resets measurement and peak hold");
+    reportButton.setTooltip ("Session-Bericht in Zwischenablage und Dateien / session report to clipboard and files");
+    bypassButton.setTooltip ("Umgehen (mit kurzem Crossfade) / bypass (with short crossfade)");
+    nameEditor.setTooltip ("Spurname fuer den Bericht / track name for the report");
+    typeBox.setTooltip ("Spurtyp: bestimmt die Richtwerte. 'Master' aktiviert den Coach / track type; 'Master' enables the coach");
+    scaleBox.setTooltip ("Fenstergroesse / window scale");
+
     startTimerHz (30);
 }
 
@@ -84,8 +118,13 @@ void GainStageEditor::resized()
     auto row = r.removeFromTop (28);
     nameEditor.setBounds (row.removeFromLeft (220));
     row.removeFromLeft (8);
-    typeBox.setBounds (row.removeFromLeft (190));
+    typeBox.setBounds (row.removeFromLeft (170));
+    row.removeFromLeft (8);
+    scaleBox.setBounds (row.removeFromRight (80));
+    row.removeFromRight (6);
+    coachButton.setBounds (row.removeFromRight (80));
     r.removeFromTop (8);
+    if (coach) coach->setBounds (r);
     listBox.setBounds (r.removeFromBottom (110));
     r.removeFromBottom (6);
     statusArea = r.removeFromBottom (40);
@@ -164,6 +203,12 @@ void GainStageEditor::mouseDown (const juce::MouseEvent& e)
 
 void GainStageEditor::timerCallback()
 {
+    const bool master = proc.isMasterMode();
+    if (coachButton.isVisible() != master)
+    {
+        coachButton.setVisible (master);
+        if (! master) { coachButton.setToggleState (false, juce::dontSendNotification); coach->setVisible (false); }
+    }
     const bool learning = proc.learning.load();
     learnButton.setToggleState (learning, juce::dontSendNotification);
     learnButton.setButtonText (learning ? "Stopp" : "Lernen");
