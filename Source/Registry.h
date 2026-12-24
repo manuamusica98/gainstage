@@ -2,12 +2,24 @@
 #pragma once
 #include "Analysis.h"
 #include <chrono>
+#include <functional>
+#include <map>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace gs
 {
+struct ParamState { float trimDb = 0.f, outDb = 0.f; };
+
+// Zugriff auf die Parameter einer Instanz. Wird nur im Message-Thread aufgerufen.
+struct Controls
+{
+    std::function<ParamState()> get;
+    std::function<void (std::optional<float> trim, std::optional<float> out)> set;
+};
+
 struct InstanceInfo
 {
     int id = 0;
@@ -33,6 +45,7 @@ public:
     void remove (int id)
     {
         std::lock_guard<std::mutex> l (m);
+        controls.erase (id);
         items.erase (std::remove_if (items.begin(), items.end(), [id] (const InstanceInfo& i) { return i.id == id; }), items.end());
     }
     void setMeta (int id, const std::string& name, const std::string& type)
@@ -40,6 +53,26 @@ public:
         std::lock_guard<std::mutex> l (m);
         for (auto& i : items) if (i.id == id) { i.name = name; i.type = type; break; }
     }
+    // Parameterzugriff (Message-Thread). Der Handler wird unter dem Registry-Lock aufgerufen,
+    // remove() wartet daher auf laufende Zugriffe -> kein Zugriff auf zerstoerte Instanzen.
+    void setControls (int id, Controls c) { std::lock_guard<std::mutex> l (m); controls[id] = std::move (c); }
+    bool getParams (int id, ParamState& out) const
+    {
+        std::lock_guard<std::mutex> l (m);
+        auto it = controls.find (id);
+        if (it == controls.end() || ! it->second.get) return false;
+        out = it->second.get();
+        return true;
+    }
+    bool setParams (int id, std::optional<float> trim, std::optional<float> outDb)
+    {
+        std::lock_guard<std::mutex> l (m);
+        auto it = controls.find (id);
+        if (it == controls.end() || ! it->second.set) return false;
+        it->second.set (trim, outDb);
+        return true;
+    }
+
     // Audio-Thread-tauglich: blockiert nie, ueberspringt bei Konflikt; keine Allokation
     void update (int id, const Snapshot& s)
     {
@@ -65,6 +98,7 @@ private:
     Registry() { items.reserve (256); }
     mutable std::mutex m;
     std::vector<InstanceInfo> items;
+    std::map<int, Controls> controls;
     int nextId = 1;
 };
 } // namespace gs

@@ -28,6 +28,29 @@ inline std::string displayName (const InstanceInfo& i)
     if (n.empty()) n = "(ohne Name)";
     return i.active ? n : n + " [inaktiv]";
 }
+// Eindeutige, parserfeste Namen: leere Namen -> Typ; Trennzeichen entfernt; Duplikate -> "Name #2", "Name #3"
+inline std::string sanitizeName (std::string n)
+{
+    for (auto& c : n) if (c == '|' || c == ';' || c == '\n' || c == '\r' || c == '\t') c = (c == ';') ? ',' : '/';
+    const auto a = n.find_first_not_of (' ');
+    if (a == std::string::npos) return {};
+    return n.substr (a, n.find_last_not_of (' ') - a + 1);
+}
+inline std::vector<InstanceInfo> normalizeNames (std::vector<InstanceInfo> v)
+{
+    for (auto& i : v) { i.name = sanitizeName (i.name); if (i.name.empty()) i.name = i.type.empty() ? std::string ("Spur") : i.type; }
+    std::vector<std::string> seen;
+    for (auto& i : v)
+    {
+        std::string base = i.name, cand = base;
+        int k = 1;
+        auto taken = [&] (const std::string& s) { for (auto& x : seen) if (x == s) return true; return false; };
+        while (taken (cand)) cand = base + " #" + std::to_string (++k);
+        i.name = cand;
+        seen.push_back (cand);
+    }
+    return v;
+}
 inline std::string cleanField (std::string s)
 {
     for (auto& c : s) if (c == '|' || c == '\n' || c == '\r') c = '/';
@@ -88,8 +111,9 @@ inline std::string bandsText (const Snapshot& s)
     return o;
 }
 
-inline std::string reportText (const std::vector<InstanceInfo>& v, const std::string& date)
+inline std::string reportText (const std::vector<InstanceInfo>& vIn, const std::string& date)
 {
+    const auto v = normalizeNames (vIn);
     const auto sum = summarize (v);
     std::string o = "GAINSTAGE-REPORT v1\n";
     o += "Datum: " + date + " | Spuren: " + std::to_string (v.size()) + " | Messung: Ausgang der Instanz (nach Trim), Pegel in dBFS/LUFS\n";
@@ -119,8 +143,9 @@ inline std::string reportText (const std::vector<InstanceInfo>& v, const std::st
     return o;
 }
 
-inline std::string reportJson (const std::vector<InstanceInfo>& v, const std::string& date)
+inline std::string reportJson (const std::vector<InstanceInfo>& vIn, const std::string& date)
 {
+    const auto v = normalizeNames (vIn);
     const auto sum = summarize (v);
     static const char* names[kNumBands] = { "63", "125", "250", "500", "1k", "2k", "4k", "8k" };
     std::string o = "{\n  \"format\": \"GAINSTAGE-REPORT v1\",\n  \"date\": \"" + jsonEsc (date) + "\",\n  \"tracks\": [\n";
@@ -146,8 +171,9 @@ inline std::string reportJson (const std::vector<InstanceInfo>& v, const std::st
     return o;
 }
 
-inline std::string reportMarkdown (const std::vector<InstanceInfo>& v, const std::string& date)
+inline std::string reportMarkdown (const std::vector<InstanceInfo>& vIn, const std::string& date)
 {
+    const auto v = normalizeNames (vIn);
     const auto sum = summarize (v);
     std::string o = "# GainStage Session-Bericht\n\nDatum: " + date + "\n\n";
     o += "| Name | Typ | LUFS-I | RMS | Peak | TP | PLR | Korr | Breite % | DC % | Clips | Stille % |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n";
